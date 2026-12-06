@@ -30,6 +30,28 @@ DEFAULT_JA_ASMR_PROMPT = (
 _REPEATED_NGRAM_RE = re.compile(r"(.{2,16}?)\1{3,}")
 _FILLER_RUN_RE = re.compile(r"([んあぁうぅおぉはっー])\1{3,}")
 _ONLY_FILLER_RE = re.compile(r"^[んあぁうぅおぉはっ…、。！？\s]+$")
+_WHISPER_BOILERPLATE_SUBSTRINGS = (
+    "ご視聴ありがとうございました",
+    "ご視聴ありがとう",
+    "最後までご視聴",
+    "チャンネル登録",
+    "高評価よろしくお願い",
+    "吐息、短い相槌、感嘆詞も含めて",
+    "聞いた通りに正確に日本語で書き起こします",
+    "日本語で書き起こす音声を含めて",
+)
+
+
+def _is_hallucinated_boilerplate(text: str, initial_prompt: str | None) -> bool:
+    """Drop Whisper prompt-echoes and standard YouTube outro hallucinations."""
+    for marker in _WHISPER_BOILERPLATE_SUBSTRINGS:
+        if marker in text:
+            return True
+    if initial_prompt:
+        prompt_clean = initial_prompt.strip()
+        if prompt_clean and (text in prompt_clean or prompt_clean in text):
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -160,6 +182,8 @@ def transcribe_chunk(
 
         cleaned = _clean_segment_text(seg.text)
         if not cleaned:
+            continue
+        if _is_hallucinated_boilerplate(cleaned, prompt_arg):
             continue
 
         # Collapse consecutive pure-filler segments ("ん…", "あ…") into one line
