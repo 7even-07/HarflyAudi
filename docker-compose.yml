@@ -1,0 +1,87 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-harfly}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-harfly}
+      POSTGRES_DB: ${POSTGRES_DB:-harflyaudi}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-harfly} -d ${POSTGRES_DB:-harflyaudi}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-harfly}:${POSTGRES_PASSWORD:-harfly}@postgres:5432/${POSTGRES_DB:-harflyaudi}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      UPLOAD_DIR: /data/uploads
+      MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-200}
+      RETENTION_HOURS: ${RETENTION_HOURS:-24}
+      DEFAULT_WHISPER_MODEL: ${DEFAULT_WHISPER_MODEL:-small}
+      USE_FAST_EN_MODEL: ${USE_FAST_EN_MODEL:-false}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+    volumes:
+      - uploads_data:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.worker
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-harfly}:${POSTGRES_PASSWORD:-harfly}@postgres:5432/${POSTGRES_DB:-harflyaudi}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      UPLOAD_DIR: /data/uploads
+      RETENTION_HOURS: ${RETENTION_HOURS:-24}
+      DEFAULT_WHISPER_MODEL: ${DEFAULT_WHISPER_MODEL:-small}
+      USE_FAST_EN_MODEL: ${USE_FAST_EN_MODEL:-false}
+      HF_HOME: /root/.cache/huggingface
+    volumes:
+      - uploads_data:/data/uploads
+      - hf_cache:/root/.cache/huggingface
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api}
+        NEXT_PUBLIC_MAX_UPLOAD_MB: ${MAX_UPLOAD_SIZE_MB:-200}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  postgres_data:
+  uploads_data:
+  hf_cache:
