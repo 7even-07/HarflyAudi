@@ -1,6 +1,35 @@
 import type { ExportFormat, JobDetail, JobSummary, LanguageOption } from "./types";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
+const DEFAULT_API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
+const STORAGE_KEY = "harfly_api_base";
+
+export function normalizeApiBase(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (!trimmed) return DEFAULT_API_BASE;
+  return trimmed.endsWith("/api") ? trimmed : `${trimmed}/api`;
+}
+
+export function getApiBase(): string {
+  if (typeof window === "undefined") return DEFAULT_API_BASE;
+  const saved = localStorage.getItem(STORAGE_KEY);
+  return saved ? normalizeApiBase(saved) : DEFAULT_API_BASE;
+}
+
+export function setApiBase(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    localStorage.removeItem(STORAGE_KEY);
+    return DEFAULT_API_BASE;
+  }
+  const normalized = normalizeApiBase(trimmed);
+  localStorage.setItem(STORAGE_KEY, normalized);
+  return normalized;
+}
+
+export function isCustomApiBase(): boolean {
+  if (typeof window === "undefined") return false;
+  return Boolean(localStorage.getItem(STORAGE_KEY));
+}
 
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -19,7 +48,7 @@ async function handleResponse<T>(res: Response): Promise<T> {
 }
 
 export async function fetchLanguages(): Promise<LanguageOption[]> {
-  const res = await fetch(`${API_BASE}/languages`, { cache: "no-store" });
+  const res = await fetch(`${getApiBase()}/languages`, { cache: "no-store" });
   return handleResponse<LanguageOption[]>(res);
 }
 
@@ -53,7 +82,7 @@ export async function uploadAudioJob(params: {
     form.append("enhance_audio", String(params.enhanceAudio));
   }
 
-  const res = await fetch(`${API_BASE}/jobs`, {
+  const res = await fetch(`${getApiBase()}/jobs`, {
     method: "POST",
     body: form,
   });
@@ -61,24 +90,24 @@ export async function uploadAudioJob(params: {
 }
 
 export async function fetchJobs(): Promise<JobSummary[]> {
-  const res = await fetch(`${API_BASE}/jobs`, { cache: "no-store" });
+  const res = await fetch(`${getApiBase()}/jobs`, { cache: "no-store" });
   return handleResponse<JobSummary[]>(res);
 }
 
 export async function fetchJob(jobId: string): Promise<JobDetail> {
-  const res = await fetch(`${API_BASE}/jobs/${encodeURIComponent(jobId)}`, { cache: "no-store" });
+  const res = await fetch(`${getApiBase()}/jobs/${encodeURIComponent(jobId)}`, { cache: "no-store" });
   return handleResponse<JobDetail>(res);
 }
 
 export async function retryJob(jobId: string): Promise<{ job_id: string; status: string }> {
-  const res = await fetch(`${API_BASE}/jobs/${encodeURIComponent(jobId)}/retry`, {
+  const res = await fetch(`${getApiBase()}/jobs/${encodeURIComponent(jobId)}/retry`, {
     method: "POST",
   });
   return handleResponse<{ job_id: string; status: string }>(res);
 }
 
 export async function deleteJob(jobId: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/jobs/${encodeURIComponent(jobId)}`, {
+  const res = await fetch(`${getApiBase()}/jobs/${encodeURIComponent(jobId)}`, {
     method: "DELETE",
   });
   if (!res.ok) {
@@ -87,13 +116,13 @@ export async function deleteJob(jobId: string): Promise<void> {
 }
 
 export function getJobEventsUrl(jobId: string): string {
-  return `${API_BASE}/jobs/${encodeURIComponent(jobId)}/events`;
+  return `${getApiBase()}/jobs/${encodeURIComponent(jobId)}/events`;
 }
 
 export function getJobAudioUrl(jobId: string): string {
-  return `${API_BASE}/jobs/${encodeURIComponent(jobId)}/audio`;
+  return `${getApiBase()}/jobs/${encodeURIComponent(jobId)}/audio`;
 }
 
 export function getJobExportUrl(jobId: string, format: ExportFormat): string {
-  return `${API_BASE}/jobs/${encodeURIComponent(jobId)}/export?format=${format}`;
+  return `${getApiBase()}/jobs/${encodeURIComponent(jobId)}/export?format=${format}`;
 }

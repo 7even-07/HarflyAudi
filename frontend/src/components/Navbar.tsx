@@ -1,16 +1,48 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AudioLines, History, Moon, Sun } from "lucide-react";
+import { AudioLines, History, Moon, Server, Sun, X } from "lucide-react";
+import { toast } from "sonner";
 
 import { useTheme } from "@/components/ThemeProvider";
-import { Button } from "@/components/ui/primitives";
+import { Button, Card } from "@/components/ui/primitives";
+import { getApiBase, isCustomApiBase, setApiBase } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export function Navbar() {
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
+
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [urlInput, setUrlInput] = useState("");
+  const [usingRemote, setUsingRemote] = useState(false);
+
+  useEffect(() => {
+    setUsingRemote(isCustomApiBase());
+    setUrlInput(isCustomApiBase() ? getApiBase() : "");
+  }, []);
+
+  const handleSaveBackend = (e: React.FormEvent) => {
+    e.preventDefault();
+    const next = setApiBase(urlInput);
+    const custom = isCustomApiBase();
+    setUsingRemote(custom);
+    setUrlInput(custom ? next : "");
+    setPanelOpen(false);
+    toast.success(custom ? `Connected to remote backend: ${next}` : "Switched back to local backend");
+    window.location.reload();
+  };
+
+  const handleResetLocal = () => {
+    setApiBase("");
+    setUsingRemote(false);
+    setUrlInput("");
+    setPanelOpen(false);
+    toast.success("Switched back to local backend");
+    window.location.reload();
+  };
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur-md">
@@ -29,6 +61,16 @@ export function Navbar() {
         </Link>
 
         <nav className="flex items-center gap-2" aria-label="Main navigation">
+          <Button
+            variant={usingRemote ? "secondary" : "ghost"}
+            size="sm"
+            onClick={() => setPanelOpen((o) => !o)}
+            title="Switch between Local CPU and Remote Colab GPU backend"
+          >
+            <Server className="h-4 w-4" />
+            <span className="hidden sm:inline">{usingRemote ? "Remote GPU" : "Local"}</span>
+          </Button>
+
           <Link
             href="/history"
             className={cn(
@@ -51,6 +93,47 @@ export function Navbar() {
           </Button>
         </nav>
       </div>
+
+      {panelOpen && (
+        <div className="mx-auto max-w-6xl px-4 pb-3 sm:px-6">
+          <Card className="p-4">
+            <form onSubmit={handleSaveBackend} className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="flex-1 space-y-1">
+                <label htmlFor="remote-api-url" className="block text-xs font-medium text-muted-foreground">
+                  Remote GPU Backend URL (paste Colab trycloudflare.com URL, or leave blank for Local)
+                </label>
+                <input
+                  id="remote-api-url"
+                  type="url"
+                  value={urlInput}
+                  onChange={(e) => setUrlInput(e.target.value)}
+                  placeholder="https://xxxx.trycloudflare.com"
+                  className="h-9 w-full rounded-xl border border-border bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-primary"
+                />
+              </div>
+              <div className="flex items-center gap-2 self-end">
+                <Button type="submit" size="sm">
+                  Connect
+                </Button>
+                {usingRemote && (
+                  <Button type="button" size="sm" variant="outline" onClick={handleResetLocal}>
+                    Use Local
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Close backend switcher"
+                  onClick={() => setPanelOpen(false)}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
     </header>
   );
 }
